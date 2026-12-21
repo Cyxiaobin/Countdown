@@ -74,7 +74,7 @@ class HotkeyItem:
 
 @dataclass
 class AppConfig:
-    info_text: str = "Courteous Countdown"
+    info_text: str = "Countdown"
     window_title: str = "倒计时器"
     active_scheme_id: int = 1
     schemes: List[SchemeConfig] = field(default_factory=list)

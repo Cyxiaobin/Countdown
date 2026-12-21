@@ -1,13 +1,23 @@
-# Courteous Countdown（会议倒计时器）
+<p align="center">
+  <img src="docs/logo.svg" alt="Countdown Logo" width="110" height="110" />
+</p>
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
-[![PySide6](https://img.shields.io/badge/GUI-PySide6%20(Qt%206)-41CD52.svg)](https://doc.qt.io/qtforpython-6/)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)](#环境要求)
+<h1 align="center">Countdown</h1>
 
-一款面向会议发言、路演演讲、竞赛答辩与大屏投影场景的轻量级 Windows 桌面倒计时器，基于 **Python 3 + PySide6 (Qt 6)** 开发，支持**倒计时结束后自动计超时（Overtime）**、多形态置顶悬浮窗口与系统级全局快捷键控制。
+<p align="center">
+  <strong>面向会议发言、路演演讲、竞赛答辩与大屏投影场景的轻量级 Windows 桌面倒计时器</strong>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB.svg" alt="Python 3.10+" /></a>
+  <a href="https://doc.qt.io/qtforpython-6/"><img src="https://img.shields.io/badge/GUI-PySide6%20(Qt%206)-41CD52.svg" alt="PySide6" /></a>
+  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg" alt="Windows 10/11" />
+</p>
 
 ---
+
+基于 **Python 3 + PySide6 (Qt 6)** 开发，支持**倒计时结束后自动计超时（Overtime）**、多形态置顶悬浮窗口、5 套独立方案与系统级全局快捷键控制。
 
 ## 界面效果图
 
@@ -67,8 +77,8 @@
 ### 安装依赖并运行
 
 ```powershell
-git clone https://github.com/Cyxiaobin/courteous-countdown.git
-cd courteous-countdown
+git clone https://github.com/Cyxiaobin/Countdown.git
+cd Countdown
 pip install -r requirements.txt
 python main.py
 ```
@@ -108,13 +118,15 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 ## 项目结构
 
 ```text
-courteous-countdown/
+Countdown/
 ├── main.py                  # 程序入口
 ├── app_controller.py        # 全局状态与多窗口总控
 ├── config.ini               # 配置文件（支持 UTF-8 / GB18030）
 ├── build.ps1                # PyInstaller 打包脚本
 ├── Wav/                     # 内置开源合成提示音 / 终止音
-├── docs/screenshots/        # 界面效果图
+├── docs/
+│   ├── logo.svg             # 项目 Logo
+│   └── screenshots/         # 界面效果图
 ├── core/
 │   ├── models.py            # 数据模型与状态枚举
 │   ├── config_manager.py    # INI 配置读写与颜色转换
@@ -122,7 +134,7 @@ courteous-countdown/
 │   ├── audio_player.py      # 异步 WAV 播放与路径回退
 │   └── hotkey_manager.py    # Win32 全局热键管理
 ├── ui/
-│   ├── assets.py            # Courteous 矢量图标、主题样式与抖动动画
+│   ├── assets.py            # 矢量图标、主题样式与抖动动画
 │   ├── main_window.py       # 主界面
 │   ├── toolbar_window.py    # 普通 / 特大悬浮工具条
 │   ├── fullscreen_window.py # 全屏投影界面

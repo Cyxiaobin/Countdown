@@ -114,7 +114,7 @@ class FullScreenWindow(QWidget):
 
         # Bottom info bar (clean: editable info text only)
         bot_bar = QHBoxLayout()
-        self.info_label = QLabel("Courteous Countdown")
+        self.info_label = QLabel("Countdown")
         self.info_label.setStyleSheet("color: #cbd5e1; font-size: 16px; font-weight: 600; letter-spacing: 1px;")
         bot_bar.addWidget(self.info_label)
         bot_bar.addStretch()

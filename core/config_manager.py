@@ -11,7 +11,7 @@ from .models import (
     split_seconds,
 )
 
-DEFAULT_INFO_TEXT = "Courteous Countdown"
+DEFAULT_INFO_TEXT = "Countdown"
 
 # Default global hotkeys
 DEFAULT_HOTKEYS = [

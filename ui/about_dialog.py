@@ -37,7 +37,7 @@ class AboutDialog(QDialog):
         info_col = QVBoxLayout()
         info_col.setSpacing(5)
 
-        t1 = QLabel("Courteous 倒计时器 v2.0")
+        t1 = QLabel("Countdown 倒计时器 v2.0")
         t1.setStyleSheet("color: #ffffff; font-size: 15px; font-weight: 700; border: none; background: transparent;")
         info_col.addWidget(t1)
 

@@ -22,7 +22,7 @@ class TestConfigManager(unittest.TestCase):
         ini_path = os.path.join(PROJECT_ROOT, "config.ini")
         mgr = ConfigManager(ini_path)
         cfg = mgr.load()
-        self.assertEqual(cfg.info_text, "Courteous Countdown")
+        self.assertEqual(cfg.info_text, "Countdown")
         self.assertEqual(cfg.active_scheme_id, 1)
         self.assertEqual(cfg.get_scheme(1).total_seconds, 900)
         self.assertEqual(cfg.get_scheme(1).direction, CountDirection.COUNTDOWN)

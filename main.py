@@ -15,7 +15,7 @@ def resolve_base_dir() -> str:
 
 def main() -> int:
     app = QApplication(sys.argv)
-    app.setApplicationName("Courteous 倒计时器")
+    app.setApplicationName("Countdown")
     app.setOrganizationName("Courteous")
     app.setQuitOnLastWindowClosed(False)
     app.setWindowIcon(create_app_icon())

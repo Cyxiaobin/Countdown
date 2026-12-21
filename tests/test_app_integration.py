@@ -49,9 +49,9 @@ class TestAppIntegration(unittest.TestCase):
                 main_texts = [lbl.text() for lbl in ctrl.main_win.findChildren(QLabel)]
                 self.assertTrue(any("Courteous" in t for t in main_texts))
 
-                # FullScreen has default Courteous Countdown info text
+                # FullScreen has default Countdown info text
                 fs_texts = [lbl.text() for lbl in ctrl.fs_win.findChildren(QLabel)]
-                self.assertTrue(any("Courteous Countdown" in t for t in fs_texts))
+                self.assertTrue(any("Countdown" in t for t in fs_texts))
 
                 # AboutDialog has Courteous branding only
                 ab = AboutDialog()

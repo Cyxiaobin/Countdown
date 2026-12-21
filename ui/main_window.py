@@ -245,7 +245,7 @@ class MainWindow(QWidget):
         ft_lay = QHBoxLayout(footer)
         ft_lay.setContentsMargins(14, 7, 14, 7)
 
-        self.dept_label = QLabel("Courteous Countdown")
+        self.dept_label = QLabel("Countdown")
         self.dept_label.setStyleSheet("color: #94a3b8; font-size: 11px;")
         ft_lay.addWidget(self.dept_label)
         ft_lay.addStretch()
