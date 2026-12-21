@@ -11,6 +11,8 @@ build/
 dist/
 *.spec
 app.ico
+cloudflared.exe
+cloudflared.exe.downloading
 
 # IDE / OS
 .vscode/
