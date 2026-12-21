@@ -17,7 +17,7 @@
 
 ---
 
-基于 **Python 3 + PySide6 (Qt 6)** 开发，支持**倒计时结束后自动计超时（Overtime）**、多形态置顶悬浮窗口、5 套独立方案与系统级全局快捷键控制。
+基于 **Python 3 + PySide6 (Qt 6)** 开发，支持**倒计时结束后自动计超时（Overtime）**、**手机公网扫码遥控**、多形态置顶悬浮窗口、5 套独立方案与系统级全局快捷键控制。
 
 ## 界面效果图
 
@@ -37,7 +37,13 @@
 
 ![工具条模式](docs/screenshots/toolbar-modes.png)
 
-### 4. 选项设置、全局热键与关于界面
+### 4. 手机公网遥控（Cloudflare HTTPS 隧道）
+
+<p align="center">
+  <img src="docs/screenshots/remote-dialog.png" alt="手机公网遥控控制台" width="540" />
+</p>
+
+### 5. 选项设置、全局热键与关于界面
 
 | 5 套方案与超时选项设置 | 11 组全局热键设置 |
 | :---: | :---: |
@@ -55,6 +61,10 @@
   - **主界面（Main）**：自定义无边框暗色界面，实时展示当前时间、开始时间、预计结束时间、设定时长与大字号计时屏；双击标题栏可自定义窗口标题，双击时间文字可自定义配色。
   - **普通悬浮工具条 / 特大悬浮工具条（Toolbar / MaxToolbar）**：始终置顶、无边框可拖动，适配 PPT 演示与讲台远距离查看。
   - **纯净全屏投影模式（FullScreen）**：自适应大屏高 DPI 字体、9 格动态进度指示动画、底部可自定义会场信息文字。
+- **手机公网扫码遥控（无需安装手机 App）**
+  - 本地仅绑定回环 `127.0.0.1`（免 Windows 防火墙弹窗），通过免费免注册的 **Cloudflare Quick Tunnel** 一键生成带 128-bit 随机密钥的公网 HTTPS 二维码（同时支持填写自定义 frp / cpolar / ngrok 公网域名）。
+  - 手机任意网络（4G / 5G / Wi-Fi）微信或浏览器扫码即控，基于 SSE 毫秒级同步大屏读数，支持：**开始 / 暂停 / 复位（二次确认防误触）**、**6 档临时加减时间（`-5分 / -1分 / -30秒 / +30秒 / +1分 / +5分`，超时态加时可平滑拉回正常倒计时）**、**手动提示音 + 电脑数字闪烁提醒**、一键切换电脑视图与方案 1–5。
+  - 电脑端支持一键下载 `cloudflared` 组件、查看在线手机数量、刷新密钥踢出旧设备，关闭遥控即销毁隧道。
 - **倒计时结束自动计超时（Overtime）**
   - 方案级开关（默认开启）：倒计时归零瞬间正常播放终止音、执行窗口切换与抖动提醒，随后无缝进入超时正向计时（`+00:00:01` 起）。
   - 4 种视图同步切换为醒目超时高亮样式与独立超时配色；超时阶段仍支持**暂停 / 继续**与**复位**。
@@ -130,14 +140,19 @@ Countdown/
 ├── core/
 │   ├── models.py            # 数据模型与状态枚举
 │   ├── config_manager.py    # INI 配置读写与颜色转换
-│   ├── timer_engine.py      # 单调时钟计时状态机（含 Overtime）
+│   ├── timer_engine.py      # 单调时钟计时状态机（含 Overtime 与临时加减时）
 │   ├── audio_player.py      # 异步 WAV 播放与路径回退
-│   └── hotkey_manager.py    # Win32 全局热键管理
+│   ├── hotkey_manager.py    # Win32 全局热键管理
+│   ├── remote_server.py     # 本地回环 HTTP + SSE 实时推送与 Token 鉴权
+│   ├── tunnel_manager.py    # Cloudflare Quick Tunnel 管理与一键下载
+│   └── qr_generator.py      # 轻量级 SVG/QPixmap 二维码生成
 ├── ui/
 │   ├── assets.py            # 矢量图标、主题样式与抖动动画
 │   ├── main_window.py       # 主界面
 │   ├── toolbar_window.py    # 普通 / 特大悬浮工具条
 │   ├── fullscreen_window.py # 全屏投影界面
+│   ├── remote_dialog.py     # 电脑端手机公网遥控控制台
+│   ├── remote_web.py        # 手机端内联竖屏遥控单页应用
 │   ├── option_dialog.py     # 5 套方案选项设置
 │   ├── hotkey_dialog.py     # 11 组全局热键设置
 │   ├── context_menu.py      # 右键快捷菜单

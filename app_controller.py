@@ -1,9 +1,9 @@
 from datetime import datetime
 import os
 import random
-from typing import Optional
+from typing import Any, Optional
 
-from PySide6.QtCore import QObject, QPoint, QTimer
+from PySide6.QtCore import QObject, QPoint, QTimer, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication, QColorDialog, QInputDialog, QMessageBox
 
@@ -11,7 +11,9 @@ from core.audio_player import AudioPlayer
 from core.config_manager import ConfigManager
 from core.hotkey_manager import HotkeyManager
 from core.models import TimerState, WindowState
+from core.remote_server import RemoteServer
 from core.timer_engine import TimerEngine, TimerSnapshot
+from core.tunnel_manager import CloudflareTunnel, find_cloudflared
 from ui.about_dialog import AboutDialog
 from ui.assets import shake_widget
 from ui.context_menu import build_context_menu
@@ -19,10 +21,19 @@ from ui.fullscreen_window import FullScreenWindow
 from ui.hotkey_dialog import HOTKEY_LABELS, HotkeyDialog
 from ui.main_window import MainWindow
 from ui.option_dialog import OptionDialog
+from ui.remote_dialog import RemoteDialog
+from ui.remote_web import render_mobile_html
 from ui.toolbar_window import ToolbarWindow
 
 
 class AppController(QObject):
+    # Cross-thread signals (QueuedConnection back to Qt main thread)
+    _remote_action_sig = Signal(str, object)
+    _remote_clients_sig = Signal(int)
+    _tunnel_ready_sig = Signal(str)
+    _tunnel_error_sig = Signal(str)
+    _tunnel_stopped_sig = Signal()
+
     def __init__(self, base_dir: str, app: QApplication):
         super().__init__()
         self.base_dir = base_dir
@@ -44,6 +55,24 @@ class AppController(QObject):
         self.tb_win = ToolbarWindow(max_mode=False)
         self.tb_max_win = ToolbarWindow(max_mode=True)
         self.fs_win = FullScreenWindow()
+        self._active_view_name = "main"
+
+        # Public Remote Control (Loopback HTTP+SSE + Cloudflare Tunnel / Custom Public URL)
+        self.remote_server = RemoteServer(
+            html_provider=lambda tok: render_mobile_html(tok, app_title=self.cfg.window_title),
+            on_action=self._remote_action_sig.emit,
+            on_clients_changed=self._remote_clients_sig.emit,
+        )
+        self.tunnel = CloudflareTunnel(
+            on_ready=self._tunnel_ready_sig.emit,
+            on_error=self._tunnel_error_sig.emit,
+            on_stopped=self._tunnel_stopped_sig.emit,
+        )
+        self.remote_dlg: Optional[RemoteDialog] = None
+        self._public_base_url: str = ""
+        self._remote_connecting: bool = False
+        self._remote_error: str = ""
+        self._remote_clients: int = 0
 
         # Hotkeys
         self.hotkeys = HotkeyManager(on_hotkey=self._on_hotkey)
@@ -66,6 +95,13 @@ class AppController(QObject):
         self._on_poll()
 
     def _wire_signals(self):
+        # Cross-thread remote control signals
+        self._remote_action_sig.connect(self._handle_remote_action)
+        self._remote_clients_sig.connect(self._on_remote_clients_changed)
+        self._tunnel_ready_sig.connect(self._on_tunnel_ready)
+        self._tunnel_error_sig.connect(self._on_tunnel_error)
+        self._tunnel_stopped_sig.connect(self._on_tunnel_stopped)
+
         # Main window
         self.main_win.start_clicked.connect(self.action_start)
         self.main_win.pause_clicked.connect(self.action_pause_resume)
@@ -73,6 +109,7 @@ class AppController(QObject):
         self.main_win.option_clicked.connect(self.open_options)
         self.main_win.fullscreen_clicked.connect(self.show_fullscreen)
         self.main_win.toolbar_clicked.connect(self.show_toolbar)
+        self.main_win.remote_clicked.connect(self.open_remote)
         self.main_win.exit_clicked.connect(self.exit_app)
         self.main_win.title_double_clicked.connect(self.edit_window_title)
         self.main_win.clock_double_clicked.connect(lambda: self.pick_color("normal"))
@@ -117,17 +154,40 @@ class AppController(QObject):
         )
         self.fs_win.set_scheme_info(s.scheme_id, s.format_total(), s.direction)
         self.fs_win.set_info_text(self.cfg.info_text)
+        self._broadcast_remote_state()
+
+    def _broadcast_remote_state(self, snap: Optional[TimerSnapshot] = None):
+        snap = snap or self.engine.snapshot()
+        s = self.cfg.active_scheme
+        payload = {
+            "state": snap.state.value,
+            "display_text": snap.display_text,
+            "display_seconds": snap.display_seconds,
+            "start_time_str": snap.start_time_str,
+            "end_time_str": snap.end_time_str,
+            "total_time_str": snap.total_time_str,
+            "is_overtime": snap.is_overtime,
+            "direction": int(snap.direction),
+            "active_scheme_id": self.cfg.active_scheme_id,
+            "active_view": self._active_view_name,
+            "normal_color": s.color_normal,
+            "overtime_color": s.color_overtime,
+        }
+        self.remote_server.broadcast_state(payload)
 
     # --- Window Switching ---
     def show_main(self):
+        self._active_view_name = "main"
         self.tb_win.hide()
         self.tb_max_win.hide()
         self.fs_win.hide()
         self.main_win.show()
         self.main_win.raise_()
         self.main_win.activateWindow()
+        self._broadcast_remote_state()
 
     def show_toolbar(self):
+        self._active_view_name = "toolbar"
         self.main_win.hide()
         self.fs_win.hide()
         if self.cfg.active_scheme.max_tools_bar:
@@ -138,13 +198,16 @@ class AppController(QObject):
             self.tb_max_win.hide()
             self.tb_win.show()
             self.tb_win.raise_()
+        self._broadcast_remote_state()
 
     def show_fullscreen(self):
+        self._active_view_name = "fullscreen"
         self.main_win.hide()
         self.tb_win.hide()
         self.tb_max_win.hide()
         self.fs_win.showFullScreen()
         self.fs_win.raise_()
+        self._broadcast_remote_state()
 
     def _switch_by_state(self, state: WindowState):
         if state == WindowState.MAIN:
@@ -178,6 +241,14 @@ class AppController(QObject):
         self.audio.stop()
         self.engine.reset()
 
+    def action_adjust_time(self, delta_seconds: int):
+        self.engine.adjust_seconds(delta_seconds)
+
+    def action_manual_chime(self):
+        """Play current scheme's prompt sound and flash digits on desktop views."""
+        self.audio.play(self.cfg.active_scheme.prompt_wav)
+        self._start_flash()
+
     def select_scheme(self, scheme_id: int):
         if self.engine.is_active:
             return
@@ -186,6 +257,129 @@ class AppController(QObject):
         self.engine.set_scheme(self.cfg.active_scheme)
         self._apply_config_to_views()
         self._on_state_changed(self.engine.snapshot())
+
+    # --- Public Remote Control ---
+    def open_remote(self):
+        if self.remote_dlg is None:
+            self.remote_dlg = RemoteDialog(self.base_dir, parent=None)
+            self.remote_dlg.start_requested.connect(self.start_public_remote)
+            self.remote_dlg.stop_requested.connect(self.stop_public_remote)
+            self.remote_dlg.rotate_token_requested.connect(self.rotate_remote_token)
+        self._sync_remote_dialog()
+        self.remote_dlg.show()
+        self.remote_dlg.raise_()
+        self.remote_dlg.activateWindow()
+
+    def _current_remote_full_url(self) -> str:
+        if not self._public_base_url:
+            return ""
+        base = self._public_base_url.rstrip("/")
+        return f"{base}/?token={self.remote_server.token}"
+
+    def _sync_remote_dialog(self):
+        if self.remote_dlg is None:
+            return
+        self.remote_dlg.update_state(
+            active=self.remote_server.is_running and bool(self._public_base_url),
+            connecting=self._remote_connecting,
+            full_url=self._current_remote_full_url(),
+            local_port=self.remote_server.port,
+            client_count=self._remote_clients,
+            error_msg=self._remote_error,
+        )
+
+    def start_public_remote(self, custom_public_url: str = ""):
+        self._remote_error = ""
+        self._public_base_url = ""
+        self.tunnel.stop()
+
+        port = self.remote_server.start()
+        self._broadcast_remote_state()
+
+        if custom_public_url:
+            self._remote_connecting = False
+            self._public_base_url = custom_public_url.rstrip("/")
+            self._sync_remote_dialog()
+            return
+
+        cf_bin = find_cloudflared(self.base_dir)
+        if not cf_bin:
+            self.remote_server.stop()
+            self._remote_connecting = False
+            self._remote_error = "未找到 cloudflared 组件，请先点击上方一键下载或填写自定义公网地址。"
+            self._sync_remote_dialog()
+            return
+
+        self._remote_connecting = True
+        self._sync_remote_dialog()
+        self.tunnel.start(cf_bin, port)
+
+    def stop_public_remote(self):
+        self._remote_connecting = False
+        self._remote_error = ""
+        self._public_base_url = ""
+        self._remote_clients = 0
+        self.tunnel.stop()
+        self.remote_server.stop()
+        self._sync_remote_dialog()
+
+    def rotate_remote_token(self):
+        self.remote_server.rotate_token()
+        self._sync_remote_dialog()
+
+    def _on_tunnel_ready(self, public_url: str):
+        self._remote_connecting = False
+        self._remote_error = ""
+        self._public_base_url = public_url
+        self._sync_remote_dialog()
+
+    def _on_tunnel_error(self, msg: str):
+        self._remote_connecting = False
+        self._public_base_url = ""
+        self._remote_error = msg
+        self.remote_server.stop()
+        self._sync_remote_dialog()
+
+    def _on_tunnel_stopped(self):
+        if self._public_base_url:
+            self._public_base_url = ""
+            self._remote_connecting = False
+            self._remote_error = "Cloudflare 公网通道已意外断开，请重新开启。"
+            self.remote_server.stop()
+            self._sync_remote_dialog()
+
+    def _on_remote_clients_changed(self, count: int):
+        self._remote_clients = count
+        self._sync_remote_dialog()
+
+    def _handle_remote_action(self, action: str, value: Any):
+        if action == "start":
+            self.action_start()
+        elif action == "pause":
+            self.action_pause_resume()
+        elif action == "reset":
+            self.action_reset()
+        elif action == "adjust":
+            try:
+                self.action_adjust_time(int(value))
+            except (TypeError, ValueError):
+                pass
+        elif action == "chime":
+            self.action_manual_chime()
+        elif action == "stop_audio":
+            self.audio.stop()
+        elif action == "switch_view":
+            if value == "main":
+                self.show_main()
+            elif value == "toolbar":
+                self.show_toolbar()
+            elif value == "fullscreen":
+                self.show_fullscreen()
+        elif action == "select_scheme":
+            try:
+                self.select_scheme(int(value))
+            except (TypeError, ValueError):
+                pass
 
     # --- Engine Callbacks ---
     def _on_poll(self):
@@ -199,6 +393,7 @@ class AppController(QObject):
         self.tb_win.update_snapshot(snap)
         self.tb_max_win.update_snapshot(snap)
         self.fs_win.update_snapshot(snap)
+        self._broadcast_remote_state(snap)
 
     def _on_prompt(self, _sec: int):
         s = self.cfg.active_scheme
@@ -277,6 +472,7 @@ class AppController(QObject):
             "toggle_max_toolbar": self.toggle_max_toolbar,
             "toggle_shake": self.toggle_shake,
             "edit_info": self.edit_info_text,
+            "open_remote": self.open_remote,
             "open_hotkeys": self.open_hotkeys,
             "open_options": self.open_options,
             "open_about": self.open_about,
@@ -415,8 +611,12 @@ class AppController(QObject):
     def cleanup(self):
         self._poll_timer.stop()
         self._stop_flash()
+        self.tunnel.stop()
+        self.remote_server.stop()
         self.audio.stop()
         self.hotkeys.unregister_all()
+        if self.remote_dlg is not None:
+            self.remote_dlg.close()
 
     def exit_app(self):
         self.cleanup()

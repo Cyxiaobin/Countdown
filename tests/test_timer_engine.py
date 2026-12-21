@@ -98,6 +98,41 @@ class TestTimerEngine(unittest.TestCase):
         self.assertEqual(eng.state, TimerState.FINISHED)
         self.assertEqual(len(finished_hits), 1)
 
+    def test_adjust_seconds_and_overtime_pullback(self):
+        scheme = SchemeConfig(
+            scheme_id=1, hours=0, minutes=1, seconds=0,
+            direction=CountDirection.COUNTDOWN, enable_overtime=True,
+        )
+        eng = TimerEngine(scheme=scheme)
+        t0 = datetime(2026, 12, 21, 10, 0, 0)
+
+        # Ready state adjustment does not mutate scheme
+        eng.adjust_seconds(30, now_dt=t0, mono_now=0.0)
+        self.assertEqual(eng.snapshot().display_text, "00:01:30")
+        self.assertEqual(scheme.total_seconds, 60)
+
+        # Reset restores scheme default
+        eng.reset()
+        self.assertEqual(eng.snapshot().display_text, "00:01:00")
+
+        # Start and subtract more than remaining -> clamps safely to 00:00:01
+        eng.start(now_dt=t0, mono_now=100.0)
+        eng.poll(mono_now=110.0)
+        eng.adjust_seconds(-300, now_dt=datetime(2026, 12, 21, 10, 0, 10), mono_now=110.0)
+        self.assertEqual(eng.state, TimerState.RUNNING)
+        self.assertEqual(eng.snapshot().display_text, "00:00:01")
+
+        # Advance into overtime (+00:00:20)
+        eng.poll(mono_now=131.0)
+        self.assertEqual(eng.state, TimerState.OVERTIME)
+        self.assertEqual(eng.snapshot().display_text, "+00:00:20")
+
+        # Add +120s -> pulls smoothly back into RUNNING countdown with 00:01:40 remaining
+        eng.adjust_seconds(120, now_dt=datetime(2026, 12, 21, 10, 0, 31), mono_now=131.0)
+        self.assertEqual(eng.state, TimerState.RUNNING)
+        self.assertEqual(eng.snapshot().display_text, "00:01:40")
+        self.assertEqual(eng.snapshot().end_time_str, "10:02:11")
+
 
 if __name__ == "__main__":
     unittest.main()

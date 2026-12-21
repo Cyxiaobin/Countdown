@@ -91,6 +91,9 @@ def build_context_menu(cfg: AppConfig, state: TimerState, callbacks: dict, paren
     act_info = menu.addAction("修改全屏程序信息...")
     act_info.triggered.connect(callbacks["edit_info"])
 
+    act_remote = menu.addAction("📱 手机公网遥控...")
+    act_remote.triggered.connect(callbacks["open_remote"])
+
     act_hk = menu.addAction("全局热键设置...")
     act_hk.triggered.connect(callbacks["open_hotkeys"])
 

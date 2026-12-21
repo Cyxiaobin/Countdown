@@ -31,6 +31,7 @@ class MainWindow(QWidget):
     option_clicked = Signal()
     fullscreen_clicked = Signal()
     toolbar_clicked = Signal()
+    remote_clicked = Signal()
     exit_clicked = Signal()
     title_double_clicked = Signal()
     clock_double_clicked = Signal()
@@ -221,13 +222,14 @@ class MainWindow(QWidget):
         row1.addWidget(self.btn_reset)
         body.addLayout(row1)
 
-        # Secondary 4 buttons
+        # Secondary 5 buttons
         row2 = QHBoxLayout()
         row2.setSpacing(8)
         for text, sig in (
             ("设 置", self.option_clicked),
             ("全 屏", self.fullscreen_clicked),
             ("工具条", self.toolbar_clicked),
+            ("手机遥控", self.remote_clicked),
             ("退 出", self.exit_clicked),
         ):
             btn = QPushButton(text)
