@@ -188,6 +188,8 @@ def render_mobile_html(token: str, app_title: str = "Countdown") -> str:
     const TOKEN = {safe_token};
     let latest = {{ state: 'ready', active_scheme_id: 1, active_view: 'main', is_overtime: false }};
     let toastTimer = null;
+    let lastSseAt = 0;
+    let revoked = false;
 
     function showToast(msg) {{
       const el = document.getElementById('toast');
@@ -272,6 +274,25 @@ def render_mobile_html(token: str, app_title: str = "Countdown") -> str:
       }}
     }}
 
+    async function refreshState() {{
+      if (revoked) return;
+      try {{
+        const r = await fetch('/api/state?token=' + encodeURIComponent(TOKEN) + '&_t=' + Date.now(), {{ cache: 'no-store' }});
+        if (r.status === 403) {{
+          revoked = true;
+          setConn('err', '密钥已失效，请重新扫码');
+          return;
+        }}
+        if (r.ok) {{
+          const data = await r.json();
+          if (data && data.state) {{
+            render(data);
+            setConn('ok', '公网已连接 · HTTPS');
+          }}
+        }}
+      }} catch (e) {{}}
+    }}
+
     async function sendAction(action, value, toastMsg) {{
       try {{
         const resp = await fetch('/api/action?token=' + encodeURIComponent(TOKEN), {{
@@ -280,11 +301,13 @@ def render_mobile_html(token: str, app_title: str = "Countdown") -> str:
           body: JSON.stringify({{ action, value }})
         }});
         if (resp.status === 403) {{
+          revoked = true;
           setConn('err', '密钥已失效，请重新扫码');
           showToast('密钥已失效，请重新扫码');
           return;
         }}
         if (toastMsg) showToast(toastMsg);
+        setTimeout(refreshState, 120);
       }} catch (e) {{
         setConn('off', '网络波动，重连中...');
         showToast('发送失败，请检查网络');
@@ -292,11 +315,11 @@ def render_mobile_html(token: str, app_title: str = "Countdown") -> str:
     }}
 
     function onPlayPause() {{
-      if (['running', 'paused', 'overtime', 'overtime_paused'].includes(latest.state)) {{
-        sendAction('pause', null, '');
-      }} else {{
-        sendAction('start', null, '开始计时');
-      }}
+      const st = latest.state;
+      const msg = (st === 'running' || st === 'overtime')
+        ? '已暂停'
+        : ((st === 'paused' || st === 'overtime_paused') ? '继续计时' : '开始计时');
+      sendAction('toggle', null, msg);
     }}
 
     function onSelectScheme(id) {{
@@ -313,23 +336,33 @@ def render_mobile_html(token: str, app_title: str = "Countdown") -> str:
 
     function connectSSE() {{
       const es = new EventSource('/api/events?token=' + encodeURIComponent(TOKEN));
-      es.onopen = () => setConn('ok', '公网已连接 · HTTPS');
+      es.onopen = () => {{
+        lastSseAt = Date.now();
+        setConn('ok', '公网已连接 · HTTPS');
+      }};
       es.onmessage = (ev) => {{
+        lastSseAt = Date.now();
         try {{ render(JSON.parse(ev.data)); }} catch (e) {{}}
       }};
       es.addEventListener('revoked', () => {{
+        revoked = true;
         es.close();
         setConn('err', '密钥已刷新，请重新扫码');
         showToast('电脑端已刷新密钥，请重新扫码');
       }});
-      es.onerror = () => setConn('off', '连接中断，自动重连中...');
+      es.onerror = () => {{
+        if (!revoked) setConn('off', '连接波动，自动同步中...');
+      }};
     }}
 
-    fetch('/api/state?token=' + encodeURIComponent(TOKEN))
-      .then(r => r.ok ? r.json() : null)
-      .then(data => {{ if (data) render(data); }})
-      .catch(() => {{}});
+    refreshState();
     connectSSE();
+    // Lightweight fallback poll if mobile browser / tunnel throttles SSE
+    setInterval(() => {{
+      if (!revoked && Date.now() - lastSseAt > 2000) {{
+        refreshState();
+      }}
+    }}, 1000);
   </script>
 </body>
 </html>

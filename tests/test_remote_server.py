@@ -85,6 +85,19 @@ class TestRemoteControl(unittest.TestCase):
             ctrl = AppController(td, self.app)
             try:
                 ctrl.start_ui()
+                # Test remote toggle start -> pause -> resume & start-while-paused resume
+                ctrl._handle_remote_action("toggle", None)
+                self.assertEqual(ctrl.engine.state.value, "running")
+                ctrl._handle_remote_action("toggle", None)
+                self.assertEqual(ctrl.engine.state.value, "paused")
+                ctrl._handle_remote_action("toggle", None)
+                self.assertEqual(ctrl.engine.state.value, "running")
+                ctrl._handle_remote_action("pause", None)
+                self.assertEqual(ctrl.engine.state.value, "paused")
+                ctrl._handle_remote_action("start", None)
+                self.assertEqual(ctrl.engine.state.value, "running")
+                ctrl._handle_remote_action("reset", None)
+
                 # Test manual chime triggers desktop flash timer
                 ctrl._handle_remote_action("chime", None)
                 self.assertTrue(ctrl._flash_timer.isActive())

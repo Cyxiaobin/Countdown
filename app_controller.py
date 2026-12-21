@@ -353,9 +353,14 @@ class AppController(QObject):
         self._sync_remote_dialog()
 
     def _handle_remote_action(self, action: str, value: Any):
-        if action == "start":
-            self.action_start()
-        elif action == "pause":
+        if action == "toggle":
+            self.action_start_or_pause()
+        elif action == "start":
+            if self.engine.state in (TimerState.PAUSED, TimerState.OVERTIME_PAUSED):
+                self.action_pause_resume()
+            else:
+                self.action_start()
+        elif action == "pause" or action == "resume":
             self.action_pause_resume()
         elif action == "reset":
             self.action_reset()

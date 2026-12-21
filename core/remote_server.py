@@ -136,12 +136,20 @@ class RemoteServer:
                 return vals[0].strip() if vals else ""
 
             def _send_bytes(self, code: int, body: bytes, content_type: str):
+                self.close_connection = True
                 self.send_response(code)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
                 self.end_headers()
                 self.wfile.write(body)
+                self.wfile.flush()
+
+            def _write_sse_chunk(self, text: str):
+                data = text.encode("utf-8")
+                self.wfile.write(f"{len(data):x}\r\n".encode("ascii") + data + b"\r\n")
+                self.wfile.flush()
 
             def do_GET(self):
                 parsed = urlparse(self.path)
@@ -157,10 +165,12 @@ class RemoteServer:
                     body = server_ref.get_state_json().encode("utf-8")
                     self._send_bytes(200, body, "application/json; charset=utf-8")
                 elif parsed.path == "/api/events":
+                    self.close_connection = True
                     self.send_response(200)
                     self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-                    self.send_header("Cache-Control", "no-cache")
-                    self.send_header("Connection", "keep-alive")
+                    self.send_header("Cache-Control", "no-cache, no-transform")
+                    self.send_header("Transfer-Encoding", "chunked")
+                    self.send_header("Connection", "close")
                     self.send_header("X-Accel-Buffering", "no")
                     self.end_headers()
 
@@ -169,24 +179,22 @@ class RemoteServer:
                     try:
                         # Send immediate snapshot
                         init_data = server_ref.get_state_json()
-                        self.wfile.write(f"data: {init_data}\n\n".encode("utf-8"))
-                        self.wfile.flush()
+                        self._write_sse_chunk(f"data: {init_data}\n\n")
 
                         while server_ref.is_running:
                             try:
-                                msg = q.get(timeout=15.0)
+                                msg = q.get(timeout=12.0)
                             except queue.Empty:
                                 # Keepalive comment for Cloudflare Tunnel
-                                self.wfile.write(b": keepalive\n\n")
-                                self.wfile.flush()
+                                self._write_sse_chunk(": keepalive\n\n")
                                 continue
                             if msg is None:
                                 # Token rotated or server stopping
-                                self.wfile.write(b"event: revoked\ndata: {}\n\n")
-                                self.wfile.flush()
+                                self._write_sse_chunk("event: revoked\ndata: {}\n\n")
                                 break
-                            self.wfile.write(f"data: {msg}\n\n".encode("utf-8"))
-                            self.wfile.flush()
+                            self._write_sse_chunk(f"data: {msg}\n\n")
+                        self.wfile.write(b"0\r\n\r\n")
+                        self.wfile.flush()
                     except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                         pass
                     finally:
